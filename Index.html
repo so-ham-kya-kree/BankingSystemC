@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SBI Banking System — Frontend</title>
+  <style>
+    :root {
+      --bg: #0b1220;
+      --surface: #121c30;
+      --surface-2: #182540;
+      --border: #253659;
+      --primary: #38bdf8;
+      --primary-hover: #0ea5e9;
+      --accent: #facc15;
+      --success: #22c55e;
+      --danger: #ef4444;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --radius: 10px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    }
+
+    body {
+      background: linear-gradient(135deg, #070c16 0%, var(--bg) 60%, #101d36 100%);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 24px 16px 48px;
+    }
+
+    .app-container {
+      max-width: 1120px;
+      margin: 0 auto;
+    }
+
+    .banner {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-top: 4px solid var(--primary);
+      border-radius: var(--radius);
+      padding: 20px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 20px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+    }
+
+    .banner-title h1 {
+      font-size: 1.45rem;
+      letter-spacing: 0.6px;
+      color: #fff;
+    }
+
+    .banner-title span {
+      display: inline-block;
+      margin-top: 4px;
+      font-size: 0.85rem;
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .banner-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .session-badge {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      padding: 7px 12px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      color: var(--primary);
+    }
+
+    button {
+      cursor: pointer;
+      border: none;
+      border-radius: 8px;
+      padding: 9px 15px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      transition: transform 0.12s ease, background 0.15s ease;
+    }
+
+    button:active {
+      transform: scale(0.98);
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #06101d;
+    }
+
+    .btn-primary:hover {
+      background: var(--primary-hover);
+      color: #fff;
+    }
+
+    .btn-secondary {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .btn-secondary:hover {
+      background: #203154;
+    }
+
+    .btn-success {
+      background: var(--success);
+      color: #05160b;
+    }
+
+    .btn-danger {
+      background: var(--danger);
+      color: #fff;
+    }
+
+    .btn-sm {
+      padding: 6px 11px;
+      font-size: 0.8rem;
+    }
+
+    .alert {
+      padding: 12px 16px;
+      border-radius: 8px;
+      margin-bottom: 18px;
+      font-size: 0.92rem;
+      display: none;
+      border-left: 4px solid transparent;
+    }
+
+    .alert.show {
+      display: block;
+    }
+
+    .alert.success {
+      background: rgba(34, 197, 94, 0.14);
+      border-color: var(--success);
+      color: #bbf7d0;
+    }
+
+    .alert.error {
+      background: rgba(239, 68, 68, 0.14);
+      border-color: var(--danger);
+      color: #fecaca;
+    }
+
+    .alert.info {
+      background: rgba(56, 189, 248, 0.14);
+      border-color: var(--primary);
+      color: #bae6fd;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px;
+      margin-bottom: 20px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+    }
+
+    .card h2 {
+      font-size: 1.15rem;
+      margin-bottom: 14px;
+      color: var(--accent);
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 18px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+    }
+
+    .form-group {
+      margin-bottom: 13px;
+    }
+
+    label {
+      display: block;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+
+    input, select, textarea {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 0.92rem;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--primary);
+    }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: 245px 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    @media (max-width: 820px) {
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .sidebar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .nav-btn {
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      color: var(--text);
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-weight: 500;
+    }
+
+    .nav-btn:hover {
+      background: var(--surface-2);
+    }
+
+    .nav-btn.active {
+      background: rgba(56, 189, 248, 0.16);
+      color: var(--primary);
+      border-left: 3px solid var(--primary);
+      font-weight: 600;
+    }
+
+    .stat-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px;
+    }
+
+    .stat-box .label {
+      font-size: 0.78rem;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+
+    .stat-box .value {
+      font-size: 1.3rem;
+      font-weight: 700;
+      color: #fff;
+      margin-top: 4px;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+    }
+
+    th, td {
+      padding: 10px 12px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+
+    th {
+      color: var(--accent);
+      background: var(--surface-2);
+      font-weight: 600;
+    }
+
+    .list-item {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-bottom: 8px;
+      font-size: 0.88rem;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    ul.rules-list {
+      padding-left: 20px;
+      line-height: 1.7;
+      color: var(--text);
+    }
+
+    .detail-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 10px;
+      background: var(--surface-2);
+      padding: 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      margin-top: 12px;
+    }
+
+    .detail-item strong {
+      display: block;
+      font-size: 0.76rem;
+      color: var(--muted);
+      margin-bottom: 2px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-container">
+    <header class="banner">
+      <div class="banner-title">
+        <h1>STATE BANK OF INDIA — ATM &amp; RECORD SYSTEM</h1>
+        <span>Interactive Web Frontend • C++ BankSystem Equivalent</span>
+      </div>
+      <div class="banner-actions">
+        <span id="sessionBadge" class="session-badge">Guest Mode</span>
+        <button type="button" class="btn-secondary btn-sm" onclick="showView('home')">Main Menu</button>
+        <button type="button" class="btn-secondary btn-sm" onclick="showView('instructions')">Instructions</button>
+        <button type="button" id="logoutBtn" class="btn-danger btn-sm hidden" onclick="logout()">Log Out</button>
+      </div>
+    </header>
+
+    <div id="alertBox" class="alert" role="alert"></div>
+
+    <!-- 1. MAIN MENU -->
+    <section id="view-home" class="card">
+      <h2>Welcome to State Bank of India</h2>
+      <p style="color: var(--muted); margin-bottom: 18px;">
+        Choose a portal below to manage accounts, run transactions, or handle customer service requests.
+      </p>
+      <div class="grid-3">
+        <div class="stat-box">
+          <div class="label">Customer Portal</div>
+          <p style="font-size: 0.85rem; color: var(--muted); margin: 8px 0 12px;">
+            Sign in with your account number &amp; password or register a new account.
+          </p>
+          <button type="button" class="btn-primary btn-sm" onclick="showView('customer-login')">Customer Login</button>
+          <button type="button" class="btn-secondary btn-sm" onclick="showView('register')">New Registration</button>
+        </div>
+
+        <div class="stat-box">
+          <div class="label">Employee Portal</div>
+          <p style="font-size: 0.85rem; color: var(--muted); margin: 8px 0 12px;">
+            View all accounts, process service requests, or create employee logins.
+          </p>
+          <button type="button" class="btn-primary btn-sm" onclick="showView('employee-login')">Employee Login</button>
+        </div>
+
+        <div class="stat-box">
+          <div class="label">CSV Data Sync</div>
+          <p style="font-size: 0.85rem; color: var(--muted); margin: 8px 0 12px;">
+            Export or load records compatible with <code>Bank_Record.csv</code>.
+          </p>
+          <button type="button" class="btn-secondary btn-sm" onclick="exportBankCSV()">Export CSV</button>
+          <button type="button" class="btn-secondary btn-sm" onclick="document.getElementById('csvImportInput').click()">Import CSV</button>
+          <input type="file" id="csvImportInput" accept=".csv" class="hidden" onchange="importBankCSV(event)" />
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. INSTRUCTIONS -->
+    <section id="view-instructions" class="card hidden">
+      <h2>Important Security Instructions</h2>
+      <ul class="rules-list">
+        <li>Keep your account number and password confidential.</li>
+        <li>Do not share your OTP or password with anyone.</li>
+        <li>Always log out after completing your transactions.</li>
+        <li>Report any suspicious activity to the bank immediately.</li>
+        <li>Regularly update your password for security.</li>
+      </ul>
+      <div style="margin-top: 18px;">
+        <button type="button" class="btn-primary" onclick="showView('home')">Back to Main Menu</button>
+      </div>
+    </section>
+
+    <!-- 3. CUSTOMER LOGIN -->
+    <section id="view-
