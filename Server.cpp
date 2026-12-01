@@ -1,60 +1,92 @@
-/* ===========================================
-   Enhanced Bank Record System - Mini Project
-   ===========================================*/
-
+#include "httplib.h"
 #include <iostream>
 #include <fstream>
-#include <cstring>
+#include <sstream>
 #include <string>
-#include <iomanip>
-#include <cstdio>
-#include <conio.h>
-#include <ctime>
-#include <cstdlib>
 #include <vector>
 #include <map>
 #include <queue>
 #include <stack>
+#include <ctime>
 #include <algorithm>
-#include <windows.h>
 #include <functional>
+#include <cctype>
 
 using namespace std;
 
-// Global variables
-int main_exit;
-HANDLE hConsole = GetStdHandle(STD_OUTPUT_HANDLE);
+static string trimNewlines(string s) {
+    while (!s.empty() && (s.back() == '\r' || s.back() == '\n')) {
+        s.pop_back();
+    }
+    return s;
+}
 
-// Data structures
-map<string, string> accountCredentials;  // Hash table for account credentials
-map<string, string> employeeCredentials; // Hash table for employee credentials
-vector<string> transactionHistory;       // Vector to store transaction history
-queue<string> serviceQueue;              // Queue for customer service
-stack<string> recentTransactions;        // Stack for recent transactions
+static string cleanField(string s) {
+    s = trimNewlines(s);
+    replace(s.begin(), s.end(), ',', ' ');
+    return s;
+}
 
-// Function prototypes
-void fordelay(int);
-void close(void);
-int main();
-void menu_e();
-void employee();
-void customer();
-void menu_c();
-void displayTitle();
-void loginPage();
-void signupPage();
-void displayInstructions();
-void displayLoadingScreen();
-void setColor(int color);
-void loadCredentials();
-void saveCredentials();
+static string jsonEscape(const string& s) {
+    string out;
+    for (char c : s) {
+        switch (c) {
+            case '"': out += "\\\""; break;
+            case '\\': out += "\\\\"; break;
+            case '\n': out += "\\n"; break;
+            case '\r': out += "\\r"; break;
+            case '\t': out += "\\t"; break;
+            default: out += c; break;
+        }
+    }
+    return out;
+}
 
-// Bank Account Class
-class Bank
-{
-private:
-    struct AccountNode
-    {
+static string extractJsonString(const string& body, const string& key) {
+    string pattern = "\"" + key + "\"";
+    size_t pos = body.find(pattern);
+    if (pos == string::npos) return "";
+    size_t colon = body.find(':', pos + pattern.size());
+    if (colon == string::npos) return "";
+    size_t firstQuote = body.find('"', colon + 1);
+    if (firstQuote == string::npos) return "";
+    size_t endQuote = firstQuote + 1;
+    while (endQuote < body.size()) {
+        if (body[endQuote] == '\\') {
+            endQuote += 2;
+            continue;
+        }
+        if (body[endQuote] == '"') break;
+        endQuote++;
+    }
+    if (endQuote >= body.size()) return "";
+    return body.substr(firstQuote + 1, endQuote - (firstQuote + 1));
+}
+
+static double extractJsonNumber(const string& body, const string& key, double fallback = 0.0) {
+    string pattern = "\"" + key + "\"";
+    size_t pos = body.find(pattern);
+    if (pos == string::npos) return fallback;
+    size_t colon = body.find(':', pos + pattern.size());
+    if (colon == string::npos) return fallback;
+    size_t start = body.find_first_not_of(" \t\r\n", colon + 1);
+    if (start == string::npos) return fallback;
+    size_t end = start;
+    while (end < body.size() &&
+           (isdigit(static_cast<unsigned char>(body[end])) ||
+            body[end] == '.' || body[end] == '-' || body[end] == '+')) {
+        end++;
+    }
+    try {
+        return stod(body.substr(start, end - start));
+    } catch (...) {
+        return fallback;
+    }
+}
+
+class BankBackend {
+public:
+    struct AccountNode {
         string account_number;
         string name;
         string dob;
@@ -65,107 +97,125 @@ private:
         string acc_type;
         string creation_date;
         string last_transaction;
-        AccountNode *left;
-        AccountNode *right;
+        AccountNode* left;
+        AccountNode* right;
 
         AccountNode(string acc_no, string n, string d, string a,
-                    string addr, string ph, string bal, string type,
-                    string date)
+                    string addr, string ph, string bal, string type, string date)
             : account_number(acc_no), name(n), dob(d), age(a),
               address(addr), phone(ph), balance(bal), acc_type(type),
               creation_date(date), last_transaction(date), left(nullptr), right(nullptr) {}
     };
 
-    AccountNode *root;
+    AccountNode* root = nullptr;
+    map<string, string> accountCredentials;
+    map<string, string> employeeCredentials;
+    vector<string> transactionHistory;
+    queue<string> serviceQueue;
+    stack<string> recentTransactions;
 
-    AccountNode *insert(AccountNode *node, string acc_no, string n, string d, string a,
-                        string addr, string ph, string bal, string type, string date)
-    {
-        if (node == nullptr)
-        {
+    BankBackend() {
+        loadCredentials();
+        loadAccountsFromFile();
+    }
+
+    ~BankBackend() {
+        clearTree(root);
+    }
+
+    void clearTree(AccountNode* node) {
+        if (!node) return;
+        clearTree(node->left);
+        clearTree(node->right);
+        delete node;
+    }
+
+    AccountNode* insert(AccountNode* node, string acc_no, string n, string d, string a,
+                        string addr, string ph, string bal, string type, string date) {
+        if (!node) {
             return new AccountNode(acc_no, n, d, a, addr, ph, bal, type, date);
         }
-        if (acc_no < node->account_number)
-        {
+        if (acc_no < node->account_number) {
             node->left = insert(node->left, acc_no, n, d, a, addr, ph, bal, type, date);
-        }
-        else
-        {
+        } else if (acc_no > node->account_number) {
             node->right = insert(node->right, acc_no, n, d, a, addr, ph, bal, type, date);
         }
         return node;
     }
 
-    AccountNode *search(AccountNode *node, string acc_no)
-    {
-        if (node == nullptr || node->account_number == acc_no)
-        {
-            return node;
-        }
-        if (acc_no < node->account_number)
-        {
-            return search(node->left, acc_no);
-        }
+    AccountNode* search(AccountNode* node, const string& acc_no) {
+        if (!node || node->account_number == acc_no) return node;
+        if (acc_no < node->account_number) return search(node->left, acc_no);
         return search(node->right, acc_no);
     }
 
-    void inorder(AccountNode *node)
-    {
-        if (node != nullptr)
-        {
-            inorder(node->left);
-            cout << "\t" << left
-                 << setw(20) << node->account_number
-                 << setw(30) << node->name
-                 << setw(20) << node->acc_type
-                 << "Rs " << node->balance << "\n";
-            inorder(node->right);
+    void loadCredentials() {
+        ifstream accFile("Account_info.csv");
+        if (accFile.is_open()) {
+            string line;
+            while (getline(accFile, line)) {
+                line = trimNewlines(line);
+                size_t pos = line.find(',');
+                if (pos != string::npos) {
+                    accountCredentials[line.substr(0, pos)] = line.substr(pos + 1);
+                }
+            }
+            accFile.close();
+        }
+
+        ifstream empFile("Employee_info.csv");
+        if (empFile.is_open()) {
+            string line;
+            while (getline(empFile, line)) {
+                line = trimNewlines(line);
+                size_t pos = line.find(',');
+                if (pos != string::npos) {
+                    employeeCredentials[line.substr(0, pos)] = line.substr(pos + 1);
+                }
+            }
+            empFile.close();
+        } else {
+            employeeCredentials["admin"] = "admin123";
+            saveEmployeeCredentials();
         }
     }
 
-    void clearTree(AccountNode *node)
-    {
-        if (node != nullptr)
-        {
-            clearTree(node->left);
-            clearTree(node->right);
-            delete node;
+    void saveEmployeeCredentials() {
+        ofstream empFile("Employee_info.csv");
+        if (empFile.is_open()) {
+            for (const auto& pair : employeeCredentials) {
+                empFile << pair.first << "," << pair.second << "\n";
+            }
+            empFile.close();
         }
     }
 
-public:
-    Bank() : root(nullptr)
-    {
-        loadAccountsFromFile();
+    void saveAccountCredential(const string& acc_no, const string& pass) {
+        accountCredentials[acc_no] = pass;
+        ofstream accFile("Account_info.csv", ios::app);
+        if (accFile.is_open()) {
+            accFile << acc_no << "," << pass << "\n";
+            accFile.close();
+        }
     }
 
-    ~Bank()
-    {
-        clearTree(root);
-    }
-
-    void loadAccountsFromFile()
-    {
+    void loadAccountsFromFile() {
         ifstream file("Bank_Record.csv");
-        if (!file.is_open())
-            return;
-
+        if (!file.is_open()) return;
         string line;
-        while (getline(file, line))
-        {
+        while (getline(file, line)) {
+            line = trimNewlines(line);
+            if (line.empty()) continue;
             vector<string> tokens;
             string token;
             size_t pos = 0;
-            while ((pos = line.find(',')) != string::npos)
-            {
+            while ((pos = line.find(',')) != string::npos) {
                 token = line.substr(0, pos);
                 tokens.push_back(token);
                 line.erase(0, pos + 1);
             }
             tokens.push_back(line);
-
-            if (tokens.size() >= 9)
-            {
+            if (tokens.size() >= 9) {
                 root = insert(root, tokens[0], tokens[1], tokens[2], tokens[3],
                               tokens[4], tokens[5], tokens[6], tokens[7], tokens[8]);
             }
@@ -173,1480 +223,355 @@ public:
         file.close();
     }
 
-    void saveAccountsToFile()
-    {
+    void saveAccountsToFile() {
         ofstream file("Bank_Record.csv");
-        if (!file.is_open())
-            return;
-
-        saveAccountsToFileHelper(root, file);
+        if (!file.is_open()) return;
+        saveAccountsHelper(root, file);
         file.close();
     }
 
-    void saveAccountsToFileHelper(AccountNode *node, ofstream &file)
-    {
-        if (node != nullptr)
-        {
-            saveAccountsToFileHelper(node->left, file);
-            file << node->account_number << "," << node->name << "," << node->dob << ","
-                 << node->age << "," << node->address << "," << node->phone << ","
-                 << node->balance << "," << node->acc_type << "," << node->creation_date << "\n";
-            saveAccountsToFileHelper(node->right, file);
-        }
+    void saveAccountsHelper(AccountNode* node, ofstream& file) {
+        if (!node) return;
+        saveAccountsHelper(node->left, file);
+        file << cleanField(node->account_number) << ","
+             << cleanField(node->name) << ","
+             << cleanField(node->dob) << ","
+             << cleanField(node->age) << ","
+             << cleanField(node->address) << ","
+             << cleanField(node->phone) << ","
+             << cleanField(node->balance) << ","
+             << cleanField(node->acc_type) << ","
+             << cleanField(node->creation_date) << "\n";
+        saveAccountsHelper(node->right, file);
     }
 
-    void read_data();
-    void acc_write();
-    void modify_account();
-    void search_rec();
-    void deposit_withdraw();
-    void display_all();
-    void transfer();
-    void view_transaction_history();
-    void request_service();
-    void process_service_queue();
-};
-
-// Utility Functions
-void setColor(int color)
-{
-    SetConsoleTextAttribute(hConsole, color);
-}
-
-void displayTitle()
-{
-    system("cls");
-    setColor(11);
-    cout << "\n\n\t\t*********************************************";
-    cout << "\n\t\t*                                           *";
-    cout << "\n\t\t*       STATE BANK OF INDIA - ATM SYSTEM    *";
-    cout << "\n\t\t*                                           *";
-    cout << "\n\t\t*********************************************\n\n";
-    setColor(7);
-}
-
-void displayLoadingScreen()
-{
-    system("cls");
-    setColor(10);
-    cout << "\n\n\n\n\n\t\t\tLoading";
-    for (int i = 0; i < 6; i++)
-    {
-        fordelay(100000000);
-        cout << ".";
-    }
-    system("cls");
-}
-
-void displayInstructions()
-{
-    displayTitle();
-    setColor(14);
-    cout << "\n\t\tIMPORTANT INSTRUCTIONS:\n";
-    setColor(7);
-    cout << "\n\t1. Keep your account number and password confidential.";
-    cout << "\n\t2. Do not share your OTP or password with anyone.";
-    cout << "\n\t3. Always log out after completing your transactions.";
-    cout << "\n\t4. Report any suspicious activity to bank immediately.";
-    cout << "\n\t5. Regularly update your password for security.";
-    cout << "\n\n\tPress any key to continue...";
-    _getch();
-}
-
-void loginPage()
-{
-    displayTitle();
-    setColor(14);
-    cout << "\n\t\tLOGIN PAGE\n";
-    setColor(7);
-    cout << "\n\t1. Employee Login";
-    cout << "\n\t2. Customer Login";
-    cout << "\n\t3. New Customer Registration";
-    cout << "\n\t4. Return to Main Menu";
-    cout << "\n\t5. Exit";
-    cout << "\n\n\tEnter your choice: ";
-}
-
-void signupPage()
-{
-    displayTitle();
-    setColor(14);
-    cout << "\n\t\tNEW CUSTOMER REGISTRATION\n";
-    setColor(7);
-}
-
-void fordelay(int j)
-{
-    for (int i = 0; i < j; i++)
-        ;
-}
-
-string getPasswordInput()
-{
-    string password;
-    char ch;
-    while (true)
-    {
-        ch = _getch();
-        if (ch == 13) // Enter key
-            break;
-        else if (ch == 8) // Backspace
-        {
-            if (!password.empty())
-            {
-                cout << "\b \b";
-                password.pop_back();
-            }
-        }
-        else if (isprint(ch))
-        {
-            password.push_back(ch);
-            cout << '*';
-        }
-    }
-    cout << endl;
-    return password;
-}
-
-void close(void)
-{
-    displayTitle();
-    setColor(12);
-    cout << "\n\n\n\n\t\tThank you for using our banking system!";
-    setColor(7);
-    cout << "\n\n\t\tProgram is now closing...\n\n";
-    exit(0);
-}
-
-// Load and save credentials
-void loadCredentials()
-{
-    // Load account credentials
-    ifstream accFile("Account_info.csv");
-    if (accFile.is_open())
-    {
-        string line;
-        while (getline(accFile, line))
-        {
-            size_t pos = line.find(',');
-            if (pos != string::npos)
-            {
-                string acc_no = line.substr(0, pos);
-                string pass = line.substr(pos + 1);
-                accountCredentials[acc_no] = pass;
-            }
-        }
-        accFile.close();
+    string accountToJson(AccountNode* n) {
+        return string("{") +
+            "\"account_number\":\"" + jsonEscape(n->account_number) + "\"," +
+            "\"name\":\"" + jsonEscape(n->name) + "\"," +
+            "\"dob\":\"" + jsonEscape(n->dob) + "\"," +
+            "\"age\":\"" + jsonEscape(n->age) + "\"," +
+            "\"address\":\"" + jsonEscape(n->address) + "\"," +
+            "\"phone\":\"" + jsonEscape(n->phone) + "\"," +
+            "\"balance\":\"" + jsonEscape(n->balance) + "\"," +
+            "\"acc_type\":\"" + jsonEscape(n->acc_type) + "\"," +
+            "\"creation_date\":\"" + jsonEscape(n->creation_date) + "\"" +
+        "}";
     }
 
-    // Load employee credentials
-    ifstream empFile("Employee_info.csv");
-    if (empFile.is_open())
-    {
-        string line;
-        while (getline(empFile, line))
-        {
-            size_t pos = line.find(',');
-            if (pos != string::npos)
-            {
-                string emp_id = line.substr(0, pos);
-                string pass = line.substr(pos + 1);
-                employeeCredentials[emp_id] = pass;
-            }
-        }
-        empFile.close();
-    }
-    else
-    {
-        // Create default admin if file doesn't exist
-        employeeCredentials["admin"] = "admin123";
-        saveCredentials();
-    }
-}
-
-void saveCredentials()
-{
-    // Save employee credentials
-    ofstream empFile("Employee_info.csv");
-    if (empFile.is_open())
-    {
-        for (const auto &pair : employeeCredentials)
-        {
-            empFile << pair.first << "," << pair.second << "\n";
-        }
-        empFile.close();
-    }
-}
-
-// Bank Class Member Functions
-void Bank::read_data()
-{
-    int x, i = 0;
-    string account_number, name, dob, age, address, phone, depo, acc_type, date, password;
-
-Retry:
-    displayTitle();
-    cout << "\n\t\tACCOUNT CREATION\n";
-    cout << "\n\tEnter Account Number: ";
-    cin >> account_number;
-
-    if (accountCredentials.find(account_number) != accountCredentials.end())
-    {
-        cout << "\n\tAccount No. Matches with Existing Account!";
-        cout << "\n\t1. Try Again!\n\t2. Login To Account\n\tChoice: ";
-        cin >> x;
-        if (x == 1)
-            goto Retry;
-        else
-            customer();
-    }
-
-    cout << "\n\tEnter Name: ";
-    cin.ignore();
-    getline(cin, name);
-
-    cout << "\n\tEnter Date of Birth (mm/dd/yyyy): ";
-    cin >> dob;
-
-    cout << "\n\tEnter Age: ";
-    cin >> age;
-
-    cout << "\n\tEnter Address: ";
-    cin.ignore();
-    getline(cin, address);
-
-    cout << "\n\tEnter Phone Number: ";
-    cin >> phone;
-
-    cout << "\n\tDo you want to deposit amount?\n\t1. Yes\n\t2. No\n\tChoice: ";
-    cin >> x;
-    if (x == 1)
-    {
-        cout << "\n\tEnter the amount to deposit: Rs ";
-        cin >> depo;
-    }
-    else
-    {
-        depo = "0";
-    }
-
-    cout << "\n\tType of account:\n\t1. Saving\n\t2. Current\n\tChoice: ";
-    cin >> x;
-    acc_type = (x == 1) ? "Saving" : "Current";
-
-    time_t now = time(0);
-    string dt = ctime(&now);
-    date = dt;
-
-    cout << "\n\tEnter Password For Your Account: ";
-    password = getPasswordInput();
-
-    // Add to credentials map
-    accountCredentials[account_number] = password;
-
-    // Save to the file immediately
-    ofstream accFile("Account_info.csv", ios::app);
-    if (accFile.is_open())
-    {
-        accFile << account_number << "," << password << "\n";
-        accFile.close();
-    }
-
-    setColor(10);
-    cout << "\n\tAccount created successfully!";
-    setColor(7);
-
-    int choice;
-    cout << "\n\n\t1. Main Menu\n\t2. Previous Menu\n\t0. Exit\n\tChoice: ";
-    cin >> choice;
-
-    if (choice == 1)
-    {
-        displayLoadingScreen();
-        main();
-    }
-    else if (choice == 0)
-    {
-        close();
-    }
-    else if (choice == 2)
-    {
-        menu_c();
-    }
-    else
-    {
-        cout << "\n\tInvalid Choice!";
-        fordelay(100000000);
-        menu_c();
-    }
-}
-
-void Bank::acc_write()
-{
-    string account_number, name, dob, age, address, phone, depo, acc_type, date, password;
-
-    displayTitle();
-    cout << "\n\t\tACCOUNT CREATION\n";
-    cout << "\n\tEnter Account Number: ";
-    cin >> account_number;
-
-    if (accountCredentials.find(account_number) != accountCredentials.end())
-    {
-        cout << "\n\tAccount No. Matches with Existing Account!";
-        cout << "\n\t1. Try Again!\n\t2. Login To Account\n\tChoice: ";
-        int x;
-        cin >> x;
-        if (x == 1)
-            acc_write();
-        else
-            customer();
-        return;
-    }
-
-    cout << "\n\tEnter Name: ";
-    cin.ignore();
-    getline(cin, name);
-
-    cout << "\n\tEnter Date of Birth (mm/dd/yyyy): ";
-    cin >> dob;
-
-    cout << "\n\tEnter Age: ";
-    cin >> age;
-
-    cout << "\n\tEnter Address: ";
-    cin.ignore();
-    getline(cin, address);
-
-    cout << "\n\tEnter Phone Number: ";
-    cin >> phone;
-
-    int x;
-    cout << "\n\tDo you want to deposit amount?\n\t1. Yes\n\t2. No\n\tChoice: ";
-    cin >> x;
-    if (x == 1)
-    {
-        cout << "\n\tEnter the amount to deposit: Rs ";
-        cin >> depo;
-    }
-    else
-    {
-        depo = "0";
-    }
-
-    cout << "\n\tType of account:\n\t1. Saving\n\t2. Current\n\tChoice: ";
-    cin >> x;
-    acc_type = (x == 1) ? "Saving" : "Current";
-
-    time_t now = time(0);
-    string dt = ctime(&now);
-    date = dt;
-
-    cout << "\n\tEnter Password For Your Account: ";
-    password = getPasswordInput();
-
-    // Add to credentials map
-    accountCredentials[account_number] = password;
-
-    ofstream MyFile1, MyFile2;
-    MyFile1.open("Bank_Record.csv", ios::out | ios::app);
-    MyFile1 << account_number << "," << name << "," << dob << ","
-            << age << "," << address << "," << phone << "," << depo
-            << "," << acc_type << "," << date << "\n";
-    MyFile1.close();
-
-    MyFile2.open("Account_info.csv", ios::out | ios::app);
-    MyFile2 << account_number << "," << password << "\n";
-    MyFile2.close();
-
-    // Add to BST
-    root = insert(root, account_number, name, dob, age, address, phone, depo, acc_type, date);
-
-    setColor(10);
-    cout << "\n\tAccount created successfully!";
-    setColor(7);
-
-    int choice;
-    cout << "\n\n\t1. Main Menu\n\t2. Previous Menu\n\t0. Exit\n\tChoice: ";
-    cin >> choice;
-
-    if (choice == 1)
-    {
-        displayLoadingScreen();
-        main();
-    }
-    else if (choice == 0)
-    {
-        close();
-    }
-    else if (choice == 2)
-    {
-        menu_c();
-    }
-    else
-    {
-        cout << "\n\tInvalid Choice!";
-        fordelay(100000000);
-        menu_c();
-    }
-}
-
-void Bank::modify_account()
-{
-    displayTitle();
-    cout << "\n\t\tACCOUNT MODIFICATION\n";
-
-    string acc_no;
-    cout << "\n\tEnter the Account Number: ";
-    cin >> acc_no;
-
-    AccountNode *account = search(root, acc_no);
-    if (account == nullptr)
-    {
-        setColor(12);
-        cout << "\n\tAccount Doesn't Exist!";
-        setColor(7);
-    }
-    else
-    {
-        setColor(11);
-        cout << "\n\tAccount Found! Current Details:";
-        setColor(7);
-        cout << "\n\tAccount NO.: " << account->account_number;
-        cout << "\n\tName: " << account->name;
-        cout << "\n\tDOB: " << account->dob;
-        cout << "\n\tAge: " << account->age;
-        cout << "\n\tAddress: " << account->address;
-        cout << "\n\tPhone number: " << account->phone;
-        cout << "\n\tType Of Account: " << account->acc_type;
-        cout << "\n\tDate of Account creation: " << account->creation_date;
-        cout << "\n\tAmount deposited: " << account->balance;
-
-        int choice;
-        do
-        {
-            cout << "\n\n\tWhat would you like to update?";
-            cout << "\n\t1. Name";
-            cout << "\n\t2. Date of Birth";
-            cout << "\n\t3. Age";
-            cout << "\n\t4. Address";
-            cout << "\n\t5. Phone Number";
-            cout << "\n\t6. Done Updating";
-            cout << "\n\tChoice: ";
-            cin >> choice;
-
-            string newValue;
-            cin.ignore();
-            switch (choice)
-            {
-            case 1:
-                cout << "\n\tEnter New Name: ";
-                getline(cin, newValue);
-                account->name = newValue;
-                break;
-            case 2:
-                cout << "\n\tEnter New Date of Birth (mm/dd/yyyy): ";
-                cin >> newValue;
-                account->dob = newValue;
-                break;
-            case 3:
-                cout << "\n\tEnter New Age: ";
-                cin >> newValue;
-                account->age = newValue;
-                break;
-            case 4:
-                cout << "\n\tEnter New Address: ";
-                getline(cin, newValue);
-                account->address = newValue;
-                break;
-            case 5:
-                cout << "\n\tEnter New Phone Number: ";
-                cin >> newValue;
-                account->phone = newValue;
-                break;
-            case 6:
-                break;
-            default:
-                setColor(12);
-                cout << "\n\tInvalid Choice!";
-                setColor(7);
-            }
-        } while (choice != 6);
-
-        // Update the file
-        saveAccountsToFile();
-        setColor(10);
-        cout << "\n\tAccount updated successfully!";
-        setColor(7);
-    }
-
-    int choice;
-    cout << "\n\n\t1. Main Menu\n\t2. Previous Menu\n\t0. Exit\n\tChoice: ";
-    cin >> choice;
-
-    if (choice == 1)
-    {
-        displayLoadingScreen();
-        main();
-    }
-    else if (choice == 0)
-    {
-        close();
-    }
-    else if (choice == 2)
-    {
-        menu_c();
-    }
-    else
-    {
-        cout << "\n\tInvalid Choice!";
-        fordelay(100000000);
-        menu_c();
-    }
-}
-
-void Bank::search_rec()
-{
-    displayTitle();
-    cout << "\n\t\tACCOUNT SEARCH\n";
-
-    int choice;
-    cout << "\n\tSearch by:\n\t1. Account Number\n\t2. Name\n\tChoice: ";
-    cin >> choice;
-
-    if (choice == 1)
-    {
-        string acc_no;
-        cout << "\n\tEnter Account Number: ";
-        cin >> acc_no;
-
-        AccountNode *account = search(root, acc_no);
-        if (account == nullptr)
-        {
-            setColor(12);
-            cout << "\n\tAccount Doesn't Exist!";
-            setColor(7);
-        }
-        else
-        {
-            setColor(11);
-            cout << "\n\tAccount Details:";
-            setColor(7);
-            cout << "\n\tAccount NO.: " << account->account_number;
-            cout << "\n\tName: " << account->name;
-            cout << "\n\tDOB: " << account->dob;
-            cout << "\n\tAge: " << account->age;
-            cout << "\n\tAddress: " << account->address;
-            cout << "\n\tPhone number: " << account->phone;
-            cout << "\n\tType Of Account: " << account->acc_type;
-            cout << "\n\tDate of Account creation: " << account->creation_date;
-            cout << "\n\tBalance: Rs " << account->balance;
-        }
-    }
-    else if (choice == 2)
-    {
-        string name_search;
-        cout << "\n\tEnter Name: ";
-        cin.ignore();
-        getline(cin, name_search);
-
-        // Search by name in the BST
-        bool found = false;
-        function<void(AccountNode *)> searchByName = [&](AccountNode *node)
-        {
-            if (node == nullptr)
-                return;
-
-            searchByName(node->left);
-
-            if (node->name.find(name_search) != string::npos)
-            {
-                if (!found)
-                {
-                    setColor(11);
-                    cout << "\n\tAccounts Found:";
-                    setColor(7);
-                    found = true;
-                }
-
-                cout << "\n\n\tAccount NO.: " << node->account_number;
-                cout << "\n\tName: " << node->name;
-                cout << "\n\tType Of Account: " << node->acc_type;
-                cout << "\n\tBalance: Rs " << node->balance;
-                cout << "\n\t---------------------------";
-            }
-
-            searchByName(node->right);
+    string allAccountsJson() {
+        vector<string> items;
+        function<void(AccountNode*)> walk = [&](AccountNode* node) {
+            if (!node) return;
+            walk(node->left);
+            items.push_back(accountToJson(node));
+            walk(node->right);
         };
-
-        searchByName(root);
-
-        if (!found)
-        {
-            setColor(12);
-            cout << "\n\tNo accounts with that name were found!";
-            setColor(7);
+        walk(root);
+        string out = "[";
+        for (size_t i = 0; i < items.size(); i++) {
+            if (i > 0) out += ",";
+            out += items[i];
         }
-    }
-    else
-    {
-        setColor(12);
-        cout << "\n\tInvalid Choice!";
-        setColor(7);
+        out += "]";
+        return out;
     }
 
-    int choice2;
-    cout << "\n\n\t1. Main Menu\n\t2. Previous Menu\n\t0. Exit\n\tChoice: ";
-    cin >> choice2;
-
-    if (choice2 == 1)
-    {
-        displayLoadingScreen();
-        main();
-    }
-    else if (choice2 == 0)
-    {
-        close();
-    }
-    else if (choice2 == 2)
-    {
-        menu_c();
-    }
-    else
-    {
-        cout << "\n\tInvalid Choice!";
-        fordelay(100000000);
-        menu_c();
-    }
-}
-
-void Bank::deposit_withdraw()
-{
-    displayTitle();
-    cout << "\n\t\tTRANSACTIONS\n";
-
-    string acc_no;
-    cout << "\n\tEnter Account Number: ";
-    cin >> acc_no;
-
-    AccountNode *account = search(root, acc_no);
-    if (account == nullptr)
-    {
-        setColor(12);
-        cout << "\n\tAccount Doesn't Exist!";
-        setColor(7);
-    }
-    else
-    {
-        setColor(11);
-        cout << "\n\tAccount Details:";
-        setColor(7);
-        cout << "\n\tAccount NO.: " << account->account_number;
-        cout << "\n\tName: " << account->name;
-        cout << "\n\tCurrent Balance: Rs " << account->balance;
-
-        int choice;
-        cout << "\n\n\t1. Deposit\n\t2. Withdraw\n\tChoice: ";
-        cin >> choice;
-
-        if (choice == 1)
-        {
-            float amount;
-            cout << "\n\tEnter Amount to Deposit: Rs ";
-            cin >> amount;
-
-            float current = stof(account->balance);
-            current += amount;
-            account->balance = to_string(current);
-
-            // Record transaction
-            string trans = "Deposit: +Rs " + to_string(amount) + " to " + acc_no;
-            transactionHistory.push_back(trans);
-            recentTransactions.push(trans);
-
-            // Update last transaction date
-            time_t now = time(0);
-            account->last_transaction = ctime(&now);
-
-            setColor(10);
-            cout << "\n\tDeposit Successful! New Balance: Rs " << account->balance;
-            setColor(7);
-        }
-        else if (choice == 2)
-        {
-            float amount;
-            cout << "\n\tEnter Amount to Withdraw: Rs ";
-            cin >> amount;
-
-            float current = stof(account->balance);
-            if (amount > current)
-            {
-                setColor(12);
-                cout << "\n\tInsufficient Balance!";
-                setColor(7);
-            }
-            else
-            {
-                current -= amount;
-                account->balance = to_string(current);
-
-                // Record transaction
-                string trans = "Withdrawal: -Rs " + to_string(amount) + " from " + acc_no;
-                transactionHistory.push_back(trans);
-                recentTransactions.push(trans);
-
-                // Update last transaction date
-                time_t now = time(0);
-                account->last_transaction = ctime(&now);
-
-                setColor(10);
-                cout << "\n\tWithdrawal Successful! New Balance: Rs " << account->balance;
-                setColor(7);
-            }
-        }
-        else
-        {
-            setColor(12);
-            cout << "\n\tInvalid Choice!";
-            setColor(7);
-        }
-
-        // Update the file
-        saveAccountsToFile();
-    }
-
-    int choice2;
-    cout << "\n\n\t1. Main Menu\n\t2. Previous Menu\n\t0. Exit\n\tChoice: ";
-    cin >> choice2;
-
-    if (choice2 == 1)
-    {
-        displayLoadingScreen();
-        main();
-    }
-    else if (choice2 == 0)
-    {
-        close();
-    }
-    else if (choice2 == 2)
-    {
-        menu_c();
-    }
-    else
-    {
-        cout << "\n\tInvalid Choice!";
-        fordelay(100000000);
-        menu_c();
-    }
-}
-
-void Bank::display_all()
-{
-    displayTitle();
-    cout << "\n\t\tALL ACCOUNT HOLDERS\n";
-
-    setColor(14);
-    cout << left
-         << "\n\t" << setw(20) << "Account No."
-         << setw(30) << "Name"
-         << setw(20) << "Type"
-         << setw(15) << "Balance" << "\n";
-    cout << "\t" << string(85, '-') << "\n";
-    setColor(7);
-
-    inorder(root);
-
-    int choice;
-    cout << "\n\n\t1. Main Menu\n\t2. Previous Menu\n\t0. Exit\n\tChoice: ";
-    cin >> choice;
-
-    if (choice == 1)
-    {
-        displayLoadingScreen();
-        main();
-    }
-    else if (choice == 0)
-    {
-        close();
-    }
-    else if (choice == 2)
-    {
-        menu_e();
-    }
-    else
-    {
-        cout << "\n\tInvalid Choice!";
-        fordelay(100000000);
-        menu_e();
-    }
-}
-
-void Bank::transfer()
-{
-    displayTitle();
-    cout << "\n\t\tFUND TRANSFER\n";
-
-    string from_acc, to_acc;
-    cout << "\n\tEnter Your Account Number: ";
-    cin >> from_acc;
-
-    AccountNode *from_account = search(root, from_acc);
-    if (from_account == nullptr)
-    {
-        setColor(12);
-        cout << "\n\tYour Account Doesn't Exist!";
-        setColor(7);
-
-        int choice;
-        cout << "\n\n\t1. Main Menu\n\t2. Previous Menu\n\t0. Exit\n\tChoice: ";
-        cin >> choice;
-
-        if (choice == 1)
-        {
-            displayLoadingScreen();
-            main();
-        }
-        else if (choice == 0)
-        {
-            close();
-        }
-        else
-        {
-            menu_c();
-        }
-        return;
-    }
-
-    cout << "\n\tEnter Recipient Account Number: ";
-    cin >> to_acc;
-
-    AccountNode *to_account = search(root, to_acc);
-    if (to_account == nullptr)
-    {
-        setColor(12);
-        cout << "\n\tRecipient Account Doesn't Exist!";
-        setColor(7);
-
-        int choice;
-        cout << "\n\n\t1. Main Menu\n\t2. Previous Menu\n\t0. Exit\n\tChoice: ";
-        cin >> choice;
-
-        if (choice == 1)
-        {
-            displayLoadingScreen();
-            main();
-        }
-        else if (choice == 0)
-        {
-            close();
-        }
-        else
-        {
-            menu_c();
-        }
-        return;
-    }
-
-    float amount;
-    cout << "\n\tEnter Amount to Transfer: Rs ";
-    cin >> amount;
-
-    float from_balance = stof(from_account->balance);
-    if (amount > from_balance)
-    {
-        setColor(12);
-        cout << "\n\tInsufficient Balance!";
-        setColor(7);
-    }
-    else
-    {
-        from_balance -= amount;
-        from_account->balance = to_string(from_balance);
-
-        float to_balance = stof(to_account->balance);
-        to_balance += amount;
-        to_account->balance = to_string(to_balance);
-
-        // Update last transaction date for both accounts
-        time_t now = time(0);
-        string transaction_time = ctime(&now);
-        from_account->last_transaction = transaction_time;
-        to_account->last_transaction = transaction_time;
-
-        // Record transaction
-        string trans = "Transfer: Rs " + to_string(amount) + " from " + from_acc + " to " + to_acc;
-        transactionHistory.push_back(trans);
-        recentTransactions.push(trans);
-
-        // Update the file
-        saveAccountsToFile();
-
-        setColor(10);
-        cout << "\n\tTransfer Successful!";
-        cout << "\n\tYour New Balance: Rs " << from_account->balance;
-        setColor(7);
-    }
-
-    int choice;
-    cout << "\n\n\t1. Main Menu\n\t2. Previous Menu\n\t0. Exit\n\tChoice: ";
-    cin >> choice;
-
-    if (choice == 1)
-    {
-        displayLoadingScreen();
-        main();
-    }
-    else if (choice == 0)
-    {
-        close();
-    }
-    else if (choice == 2)
-    {
-        menu_c();
-    }
-    else
-    {
-        cout << "\n\tInvalid Choice!";
-        fordelay(100000000);
-        menu_c();
-    }
-}
-
-void Bank::view_transaction_history()
-{
-    displayTitle();
-    cout << "\n\t\tTRANSACTION HISTORY\n";
-
-    if (transactionHistory.empty())
-    {
-        setColor(12);
-        cout << "\n\tNo transactions have been recorded yet.";
-        setColor(7);
-    }
-    else
-    {
-        setColor(14);
-        cout << "\n\tRecent Transactions (newest first):";
-        setColor(7);
-        cout << "\n\t--------------------------------------------------\n";
-
-        // Create a temporary stack to display transactions
-        stack<string> tempStack = recentTransactions;
+    string historyJson() {
+        stack<string> temp = recentTransactions;
+        vector<string> items;
         int count = 0;
-
-        while (!tempStack.empty() && count < 10)
-        {
-            cout << "\t" << tempStack.top() << "\n";
-            tempStack.pop();
+        while (!temp.empty() && count < 10) {
+            items.push_back("\"" + jsonEscape(temp.top()) + "\"");
+            temp.pop();
             count++;
         }
+        string out = "[";
+        for (size_t i = 0; i < items.size(); i++) {
+            if (i > 0) out += ",";
+            out += items[i];
+        }
+        out += "]";
+        return out;
     }
 
-    int choice;
-    cout << "\n\n\t1. Main Menu\n\t2. Previous Menu\n\t0. Exit\n\tChoice: ";
-    cin >> choice;
+    string queueJson() {
+        queue<string> temp = serviceQueue;
+        vector<string> items;
+        while (!temp.empty()) {
+            items.push_back("\"" + jsonEscape(temp.front()) + "\"");
+            temp.pop();
+        }
+        string out = "[";
+        for (size_t i = 0; i < items.size(); i++) {
+            if (i > 0) out += ",";
+            out += items[i];
+        }
+        out += "]";
+        return out;
+    }
+};
 
-    if (choice == 1)
-    {
-        displayLoadingScreen();
-        main();
-    }
-    else if (choice == 0)
-    {
-        close();
-    }
-    else if (choice == 2)
-    {
-        menu_c();
-    }
-    else
-    {
-        cout << "\n\tInvalid Choice!";
-        fordelay(100000000);
-        menu_c();
-    }
+static string readHtmlFile(const string& path) {
+    ifstream f(path);
+    if (!f.is_open()) return "";
+    ostringstream ss;
+    ss << f.rdbuf();
+    return ss.str();
 }
 
-void Bank::request_service()
-{
-    displayTitle();
-    cout << "\n\t\tREQUEST CUSTOMER SERVICE\n";
+int main() {
+    BankBackend bank;
+    httplib::Server svr;
 
-    string acc_no, request;
-    cout << "\n\tEnter Your Account Number: ";
-    cin >> acc_no;
-
-    AccountNode *account = search(root, acc_no);
-    if (account == nullptr)
-    {
-        setColor(12);
-        cout << "\n\tAccount Doesn't Exist!";
-        setColor(7);
-    }
-    else
-    {
-        cout << "\n\tSelect service type:";
-        cout << "\n\t1. Technical Issue";
-        cout << "\n\t2. Account Query";
-        cout << "\n\t3. Loan Information";
-        cout << "\n\t4. Other";
-        cout << "\n\tChoice: ";
-
-        int choice;
-        cin >> choice;
-
-        string service_type;
-        switch (choice)
-        {
-        case 1:
-            service_type = "Technical Issue";
-            break;
-        case 2:
-            service_type = "Account Query";
-            break;
-        case 3:
-            service_type = "Loan Information";
-            break;
-        default:
-            service_type = "Other";
-            break;
+    svr.Get("/", [](const httplib::Request&, httplib::Response& res) {
+        string html = readHtmlFile("index.html");
+        if (html.empty()) {
+            res.status = 404;
+            res.set_content("index.html not found in current directory.", "text/plain");
+            return;
         }
+        res.set_content(html, "text/html; charset=utf-8");
+    });
 
-        cout << "\n\tPlease describe your request (single line): ";
-        cin.ignore();
-        getline(cin, request);
+    svr.Get("/api/state", [&](const httplib::Request&, httplib::Response& res) {
+        string json = string("{") +
+            "\"accounts\":" + bank.allAccountsJson() + "," +
+            "\"recentTransactions\":" + bank.historyJson() + "," +
+            "\"serviceQueue\":" + bank.queueJson() +
+        "}";
+        res.set_content(json, "application/json");
+    });
 
-        // Add to queue
-        string service_request = acc_no + " - " + account->name + " - " + service_type + ": " + request;
-        serviceQueue.push(service_request);
-
-        setColor(10);
-        cout << "\n\tYour service request has been queued!";
-        cout << "\n\tCurrent queue position: " << serviceQueue.size();
-        setColor(7);
-    }
-
-    int choice;
-    cout << "\n\n\t1. Main Menu\n\t2. Previous Menu\n\t0. Exit\n\tChoice: ";
-    cin >> choice;
-
-    if (choice == 1)
-    {
-        displayLoadingScreen();
-        main();
-    }
-    else if (choice == 0)
-    {
-        close();
-    }
-    else if (choice == 2)
-    {
-        menu_c();
-    }
-    else
-    {
-        cout << "\n\tInvalid Choice!";
-        fordelay(100000000);
-        menu_c();
-    }
-}
-
-void Bank::process_service_queue()
-{
-    displayTitle();
-    cout << "\n\t\tSERVICE QUEUE MANAGEMENT\n";
-
-    if (serviceQueue.empty())
-    {
-        setColor(12);
-        cout << "\n\tNo pending service requests.";
-        setColor(7);
-    }
-    else
-    {
-        setColor(14);
-        cout << "\n\tPending Service Requests: " << serviceQueue.size();
-        setColor(7);
-        cout << "\n\t--------------------------------------------------\n";
-        cout << "\n\tNext in queue: " << serviceQueue.front();
-
-        cout << "\n\n\tWhat would you like to do?";
-        cout << "\n\t1. Process Next Request";
-        cout << "\n\t2. View All Requests";
-        cout << "\n\t3. Return to Menu";
-        cout << "\n\tChoice: ";
-
-        int choice;
-        cin >> choice;
-
-        if (choice == 1)
-        {
-            cout << "\n\tProcessing request: " << serviceQueue.front();
-            serviceQueue.pop();
-            setColor(10);
-            cout << "\n\tRequest processed successfully!";
-            setColor(7);
-            cout << "\n\tRemaining requests: " << serviceQueue.size();
-        }
-        else if (choice == 2)
-        {
-            queue<string> tempQueue = serviceQueue;
-            int count = 1;
-
-            cout << "\n\tAll pending requests:";
-            while (!tempQueue.empty())
-            {
-                cout << "\n\t" << count << ". " << tempQueue.front();
-                tempQueue.pop();
-                count++;
+    svr.Post("/api/login/customer", [&](const httplib::Request& req, httplib::Response& res) {
+        string acc = extractJsonString(req.body, "account_number");
+        string pass = extractJsonString(req.body, "password");
+        auto it = bank.accountCredentials.find(acc);
+        if (it != bank.accountCredentials.end() && it->second == pass) {
+            if (!bank.search(bank.root, acc)) {
+                time_t now = time(0);
+                string dt = trimNewlines(ctime(&now));
+                bank.root = bank.insert(bank.root, acc, "Customer " + acc, "01/01/2000", "26",
+                                        "Not Specified", "0000000000", "0.00", "Saving", dt);
+                bank.saveAccountsToFile();
             }
+            res.set_content("{\"ok\":true,\"message\":\"Login successful!\"}", "application/json");
+        } else {
+            res.status = 401;
+            res.set_content("{\"ok\":false,\"message\":\"Invalid Account Number or Password!\"}", "application/json");
         }
-    }
+    });
 
-    int choice;
-    cout << "\n\n\t1. Main Menu\n\t2. Previous Menu\n\t0. Exit\n\tChoice: ";
-    cin >> choice;
+    svr.Post("/api/login/employee", [&](const httplib::Request& req, httplib::Response& res) {
+        string emp = extractJsonString(req.body, "emp_id");
+        string pass = extractJsonString(req.body, "password");
+        auto it = bank.employeeCredentials.find(emp);
+        if (it != bank.employeeCredentials.end() && it->second == pass) {
+            res.set_content("{\"ok\":true,\"message\":\"Employee login successful!\"}", "application/json");
+        } else {
+            res.status = 401;
+            res.set_content("{\"ok\":false,\"message\":\"Invalid Employee ID or Password!\"}", "application/json");
+        }
+    });
 
-    if (choice == 1)
-    {
-        displayLoadingScreen();
-        main();
-    }
-    else if (choice == 0)
-    {
-        close();
-    }
-    else if (choice == 2)
-    {
-        menu_e();
-    }
-    else
-    {
-        cout << "\n\tInvalid Choice!";
-        fordelay(100000000);
-        menu_e();
-    }
-}
+    svr.Post("/api/accounts", [&](const httplib::Request& req, httplib::Response& res) {
+        string acc = cleanField(extractJsonString(req.body, "account_number"));
+        string name = cleanField(extractJsonString(req.body, "name"));
+        string dob = cleanField(extractJsonString(req.body, "dob"));
+        string age = cleanField(extractJsonString(req.body, "age"));
+        string addr = cleanField(extractJsonString(req.body, "address"));
+        string phone = cleanField(extractJsonString(req.body, "phone"));
+        string bal = to_string(max(0.0, extractJsonNumber(req.body, "balance", 0.0)));
+        string type = cleanField(extractJsonString(req.body, "acc_type"));
+        string pass = extractJsonString(req.body, "password");
 
-// Menu Functions
-void menu_c()
-{
-    Bank bank;
+        if (acc.empty() || name.empty() || pass.empty()) {
+            res.status = 400;
+            res.set_content("{\"ok\":false,\"message\":\"Account number, name, and password are required.\"}", "application/json");
+            return;
+        }
+        if (bank.search(bank.root, acc) != nullptr || bank.accountCredentials.count(acc)) {
+            res.status = 409;
+            res.set_content("{\"ok\":false,\"message\":\"Account No. matches an existing account!\"}", "application/json");
+            return;
+        }
 
-    displayTitle();
-    setColor(14);
-    cout << "\n\t\tCUSTOMER MENU\n";
-    setColor(7);
-    cout << "\n\t1. Create New Account";
-    cout << "\n\t2. Search Account";
-    cout << "\n\t3. Deposit/Withdraw";
-    cout << "\n\t4. Modify Account";
-    cout << "\n\t5. Fund Transfer";
-    cout << "\n\t6. Transaction History";
-    cout << "\n\t7. Request Customer Service";
-    cout << "\n\t8. Log Out";
-    cout << "\n\t0. Exit";
-    cout << "\n\n\tEnter your choice: ";
+        time_t now = time(0);
+        string dt = trimNewlines(ctime(&now));
+        bank.root = bank.insert(bank.root, acc, name, dob, age, addr, phone, bal, type.empty() ? "Saving" : type, dt);
+        bank.saveAccountCredential(acc, pass);
+        bank.saveAccountsToFile();
 
-    int choice;
-    cin >> choice;
+        res.set_content("{\"ok\":true,\"message\":\"Account created successfully!\"}", "application/json");
+    });
 
-    switch (choice)
-    {
-    case 1:
-        bank.acc_write();
-        break;
-    case 2:
-        bank.search_rec();
-        break;
-    case 3:
-        bank.deposit_withdraw();
-        break;
-    case 4:
-        bank.modify_account();
-        break;
-    case 5:
-        bank.transfer();
-        break;
-    case 6:
-        bank.view_transaction_history();
-        break;
-    case 7:
-        bank.request_service();
-        break;
-    case 8:
-        displayLoadingScreen();
-        main();
-        break;
-    case 0:
-        close();
-        break;
-    default:
-        cout << "\n\tInvalid choice!";
-        fordelay(100000000);
-        menu_c();
-    }
-}
+    svr.Post("/api/accounts/update", [&](const httplib::Request& req, httplib::Response& res) {
+        string acc = extractJsonString(req.body, "account_number");
+        auto* node = bank.search(bank.root, acc);
+        if (!node) {
+            res.status = 404;
+            res.set_content("{\"ok\":false,\"message\":\"Account doesn't exist!\"}", "application/json");
+            return;
+        }
 
-void menu_e()
-{
-    Bank bank;
+        string name = cleanField(extractJsonString(req.body, "name"));
+        string dob = cleanField(extractJsonString(req.body, "dob"));
+        string age = cleanField(extractJsonString(req.body, "age"));
+        string addr = cleanField(extractJsonString(req.body, "address"));
+        string phone = cleanField(extractJsonString(req.body, "phone"));
 
-    displayTitle();
-    setColor(14);
-    cout << "\n\t\tEMPLOYEE MENU\n";
-    setColor(7);
-    cout << "\n\t1. Create Customer Account";
-    cout << "\n\t2. Search Customer Account";
-    cout << "\n\t3. Modify Account";
-    cout << "\n\t4. View All Accounts";
-    cout << "\n\t5. Process Service Requests";
-    cout << "\n\t6. Add Employee Account";
-    cout << "\n\t7. Log Out";
-    cout << "\n\t0. Exit";
-    cout << "\n\n\tEnter your choice: ";
+        if (!name.empty()) node->name = name;
+        if (!dob.empty()) node->dob = dob;
+        if (!age.empty()) node->age = age;
+        if (!addr.empty()) node->address = addr;
+        if (!phone.empty()) node->phone = phone;
 
-    int choice;
-    cin >> choice;
+        bank.saveAccountsToFile();
+        res.set_content("{\"ok\":true,\"message\":\"Account updated successfully!\"}", "application/json");
+    });
 
-    switch (choice)
-    {
-    case 1:
-        bank.acc_write();
-        break;
-    case 2:
-        bank.search_rec();
-        break;
-    case 3:
-        bank.modify_account();
-        break;
-    case 4:
-        bank.display_all();
-        break;
-    case 5:
-        bank.process_service_queue();
-        break;
-    case 6:
-        // Add Employee Account
-        {
-            displayTitle();
-            cout << "\n\t\tADD EMPLOYEE ACCOUNT\n";
+    svr.Post("/api/transactions/deposit-withdraw", [&](const httplib::Request& req, httplib::Response& res) {
+        string acc = extractJsonString(req.body, "account_number");
+        string action = extractJsonString(req.body, "action");
+        double amount = extractJsonNumber(req.body, "amount", -1.0);
 
-            string emp_id, password;
-            cout << "\n\tEnter Employee ID: ";
-            cin >> emp_id;
+        auto* node = bank.search(bank.root, acc);
+        if (!node) {
+            res.status = 404;
+            res.set_content("{\"ok\":false,\"message\":\"Account doesn't exist!\"}", "application/json");
+            return;
+        }
+        if (amount <= 0.0) {
+            res.status = 400;
+            res.set_content("{\"ok\":false,\"message\":\"Amount must be greater than 0.\"}", "application/json");
+            return;
+        }
 
-            if (employeeCredentials.find(emp_id) != employeeCredentials.end())
-            {
-                setColor(12);
-                cout << "\n\tEmployee ID already exists!";
-                setColor(7);
+        double cur = 0.0;
+        try { cur = stod(node->balance); } catch (...) { cur = 0.0; }
+
+        time_t now = time(0);
+        node->last_transaction = trimNewlines(ctime(&now));
+
+        if (action == "deposit") {
+            cur += amount;
+            node->balance = to_string(cur);
+            string tx = "Deposit: +Rs " + to_string(amount) + " to " + acc;
+            bank.transactionHistory.push_back(tx);
+            bank.recentTransactions.push(tx);
+            bank.saveAccountsToFile();
+            res.set_content("{\"ok\":true,\"message\":\"Deposit successful!\",\"balance\":\"" + jsonEscape(node->balance) + "\"}", "application/json");
+        } else if (action == "withdraw") {
+            if (amount > cur) {
+                res.status = 400;
+                res.set_content("{\"ok\":false,\"message\":\"Insufficient Balance!\"}", "application/json");
+                return;
             }
-            else
-            {
-                cout << "\n\tEnter Password: ";
-                cin >> password;
-
-                employeeCredentials[emp_id] = password;
-                saveCredentials();
-
-                setColor(10);
-                cout << "\n\tEmployee account created successfully!";
-                setColor(7);
-            }
-
-            int choice;
-            cout << "\n\n\t1. Main Menu\n\t2. Previous Menu\n\t0. Exit\n\tChoice: ";
-            cin >> choice;
-
-            if (choice == 1)
-            {
-                displayLoadingScreen();
-                main();
-            }
-            else if (choice == 0)
-            {
-                close();
-            }
-            else
-            {
-                menu_e();
-            }
+            cur -= amount;
+            node->balance = to_string(cur);
+            string tx = "Withdrawal: -Rs " + to_string(amount) + " from " + acc;
+            bank.transactionHistory.push_back(tx);
+            bank.recentTransactions.push(tx);
+            bank.saveAccountsToFile();
+            res.set_content("{\"ok\":true,\"message\":\"Withdrawal successful!\",\"balance\":\"" + jsonEscape(node->balance) + "\"}", "application/json");
+        } else {
+            res.status = 400;
+            res.set_content("{\"ok\":false,\"message\":\"Invalid action.\"}", "application/json");
         }
-        break;
-    case 7:
-        displayLoadingScreen();
-        main();
-        break;
-    case 0:
-        close();
-        break;
-    default:
-        cout << "\n\tInvalid choice!";
-        fordelay(100000000);
-        menu_e();
-    }
-}
+    });
 
-void employee()
-{
-    system("cls");
-    displayTitle();
+    svr.Post("/api/transactions/transfer", [&](const httplib::Request& req, httplib::Response& res) {
+        string fromAcc = extractJsonString(req.body, "from_acc");
+        string toAcc = extractJsonString(req.body, "to_acc");
+        double amount = extractJsonNumber(req.body, "amount", -1.0);
 
-    string emp_id, password;
-    cout << "\n\t\tEMPLOYEE LOGIN\n";
-    cout << "\n\tEnter Employee ID: ";
-    cin >> emp_id;
-    cout << "\n\tEnter Password: ";
-    password = getPasswordInput();
-
-    if (employeeCredentials.find(emp_id) != employeeCredentials.end() &&
-        employeeCredentials[emp_id] == password)
-    {
-        setColor(10);
-        cout << "\n\tLogin Successful! Welcome, " << emp_id << "!";
-        setColor(7);
-        fordelay(100000000);
-        menu_e();
-    }
-    else
-    {
-        setColor(12);
-        cout << "\n\tInvalid Employee ID or Password!";
-        setColor(7);
-
-        int choice;
-        cout << "\n\n\t1. Try Again\n\t2. Main Menu\n\t0. Exit\n\tChoice: ";
-        cin >> choice;
-
-        if (choice == 1)
-        {
-            employee();
+        if (fromAcc == toAcc || amount <= 0.0) {
+            res.status = 400;
+            res.set_content("{\"ok\":false,\"message\":\"Invalid transfer accounts or amount.\"}", "application/json");
+            return;
         }
-        else if (choice == 0)
-        {
-            close();
+
+        auto* src = bank.search(bank.root, fromAcc);
+        auto* dst = bank.search(bank.root, toAcc);
+        if (!src) {
+            res.status = 404;
+            res.set_content("{\"ok\":false,\"message\":\"Your account doesn't exist!\"}", "application/json");
+            return;
         }
-        else
-        {
-            main();
+        if (!dst) {
+            res.status = 404;
+            res.set_content("{\"ok\":false,\"message\":\"Recipient account doesn't exist!\"}", "application/json");
+            return;
         }
-    }
-}
 
-void customer()
-{
-    system("cls");
-    displayTitle();
+        double srcBal = 0.0, dstBal = 0.0;
+        try { srcBal = stod(src->balance); } catch (...) {}
+        try { dstBal = stod(dst->balance); } catch (...) {}
 
-    string acc_no, password;
-    cout << "\n\t\tCUSTOMER LOGIN\n";
-    cout << "\n\tEnter Account Number: ";
-    cin >> acc_no;
-    cout << "\n\tEnter Password: ";
-    password = getPasswordInput();
-
-    if (accountCredentials.find(acc_no) != accountCredentials.end() &&
-        accountCredentials[acc_no] == password)
-    {
-        setColor(10);
-        cout << "\n\tLogin Successful!";
-        setColor(7);
-        fordelay(100000000);
-        menu_c();
-    }
-    else
-    {
-        setColor(12);
-        cout << "\n\tInvalid Account Number or Password!";
-        setColor(7);
-
-        int choice;
-        cout << "\n\n\t1. Try Again\n\t2. Main Menu\n\t0. Exit\n\tChoice: ";
-        cin >> choice;
-
-        if (choice == 1)
-        {
-            customer();
+        if (amount > srcBal) {
+            res.status = 400;
+            res.set_content("{\"ok\":false,\"message\":\"Insufficient Balance!\"}", "application/json");
+            return;
         }
-        else if (choice == 0)
-        {
-            close();
+
+        time_t now = time(0);
+        string dt = trimNewlines(ctime(&now));
+        src->balance = to_string(srcBal - amount);
+        dst->balance = to_string(dstBal + amount);
+        src->last_transaction = dt;
+        dst->last_transaction = dt;
+
+        string tx = "Transfer: Rs " + to_string(amount) + " from " + fromAcc + " to " + toAcc;
+        bank.transactionHistory.push_back(tx);
+        bank.recentTransactions.push(tx);
+        bank.saveAccountsToFile();
+
+        res.set_content("{\"ok\":true,\"message\":\"Transfer successful!\",\"balance\":\"" + jsonEscape(src->balance) + "\"}", "application/json");
+    });
+
+    svr.Post("/api/service-queue", [&](const httplib::Request& req, httplib::Response& res) {
+        string acc = extractJsonString(req.body, "account_number");
+        string type = cleanField(extractJsonString(req.body, "service_type"));
+        string desc = cleanField(extractJsonString(req.body, "description"));
+        auto* node = bank.search(bank.root, acc);
+        if (!node) {
+            res.status = 404;
+            res.set_content("{\"ok\":false,\"message\":\"Account doesn't exist!\"}", "application/json");
+            return;
         }
-        else
-        {
-            main();
+        bank.serviceQueue.push(acc + " - " + node->name + " - " + type + ": " + desc);
+        res.set_content("{\"ok\":true,\"message\":\"Service request queued!\",\"position\":" + to_string(bank.serviceQueue.size()) + "}", "application/json");
+    });
+
+    svr.Post("/api/service-queue/process", [&](const httplib::Request&, httplib::Response& res) {
+        if (bank.serviceQueue.empty()) {
+            res.set_content("{\"ok\":true,\"message\":\"No pending service requests.\"}", "application/json");
+            return;
         }
-    }
-}
+        string item = bank.serviceQueue.front();
+        bank.serviceQueue.pop();
+        res.set_content("{\"ok\":true,\"message\":\"Processed: " + jsonEscape(item) + "\"}", "application/json");
+    });
 
-int main()
-{
-    // Load credentials at startup
-    loadCredentials();
-
-    // Set random seed
-    srand(time(0));
-
-    // Display welcome screen
-    displayLoadingScreen();
-    displayTitle();
-
-    setColor(14);
-    cout << "\n\t\tWELCOME TO STATE BANK OF INDIA\n";
-    setColor(7);
-    cout << "\n\t1. Login";
-    cout << "\n\t2. Instructions";
-    cout << "\n\t0. Exit";
-    cout << "\n\n\tEnter your choice: ";
-
-    int choice;
-    cin >> choice;
-
-    switch (choice)
-    {
-    case 1:
-        loginPage();
-        int login_choice;
-        cin >> login_choice;
-
-        switch (login_choice)
-        {
-        case 1:
-            employee();
-            break;
-        case 2:
-            customer();
-            break;
-        case 3:
-        {
-            Bank bank;
-            bank.read_data();
+    svr.Post("/api/employees", [&](const httplib::Request& req, httplib::Response& res) {
+        string emp = cleanField(extractJsonString(req.body, "emp_id"));
+        string pass = extractJsonString(req.body, "password");
+        if (emp.empty() || pass.empty()) {
+            res.status = 400;
+            res.set_content("{\"ok\":false,\"message\":\"Employee ID and password are required.\"}", "application/json");
+            return;
         }
-        break;
-        case 4:
-            main();
-            break;
-        case 5:
-            close();
-            break;
-        default:
-            cout << "\n\tInvalid choice!";
-            fordelay(100000000);
-            main();
+        if (bank.employeeCredentials.count(emp)) {
+            res.status = 409;
+            res.set_content("{\"ok\":false,\"message\":\"Employee ID already exists!\"}", "application/json");
+            return;
         }
-        break;
-    case 2:
-        displayInstructions();
-        main();
-        break;
-    case 0:
-        close();
-        break;
-    default:
-        cout << "\n\tInvalid choice!";
-        fordelay(100000000);
-        main();
-    }
+        bank.employeeCredentials[emp] = pass;
+        bank.saveEmployeeCredentials();
+        res.set_content("{\"ok\":true,\"message\":\"Employee account created!\"}", "application/json");
+    });
 
+    cout << "SBI Bank C++ server running at http://localhost:8080\n";
+    svr.listen("0.0.0.0", 8080);
     return 0;
 }
