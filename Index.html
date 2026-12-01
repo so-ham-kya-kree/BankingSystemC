@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SBI Banking System — Frontend</title>
+  <title>SBI Banking System — C++ Connected Frontend</title>
   <style>
     :root {
       --bg: #0b1220;
@@ -346,7 +346,7 @@
     <header class="banner">
       <div class="banner-title">
         <h1>STATE BANK OF INDIA — ATM &amp; RECORD SYSTEM</h1>
-        <span>Interactive Web Frontend • C++ BankSystem Equivalent</span>
+        <span>Live C++ Backend Connected • Bank_Record.csv Sync</span>
       </div>
       <div class="banner-actions">
         <span id="sessionBadge" class="session-badge">Guest Mode</span>
@@ -362,7 +362,7 @@
     <section id="view-home" class="card">
       <h2>Welcome to State Bank of India</h2>
       <p style="color: var(--muted); margin-bottom: 18px;">
-        Choose a portal below to manage accounts, run transactions, or handle customer service requests.
+        Choose a portal below. All changes persist directly through your C++ server and CSV files.
       </p>
       <div class="grid-3">
         <div class="stat-box">
@@ -385,7 +385,7 @@
         <div class="stat-box">
           <div class="label">CSV Data Sync</div>
           <p style="font-size: 0.85rem; color: var(--muted); margin: 8px 0 12px;">
-            Export or load records compatible with <code>Bank_Record.csv</code>.
+            Download or import records in <code>Bank_Record.csv</code> format.
           </p>
           <button type="button" class="btn-secondary btn-sm" onclick="exportBankCSV()">Export CSV</button>
           <button type="button" class="btn-secondary btn-sm" onclick="document.getElementById('csvImportInput').click()">Import CSV</button>
@@ -410,4 +410,887 @@
     </section>
 
     <!-- 3. CUSTOMER LOGIN -->
-    <section id="view-
+    <section id="view-customer-login" class="card hidden" style="max-width: 480px; margin: 0 auto 20px;">
+      <h2>Customer Login</h2>
+      <form onsubmit="handleCustomerLogin(event)">
+        <div class="form-group">
+          <label for="custLoginAcc">Account Number</label>
+          <input id="custLoginAcc" type="text" required placeholder="e.g., 1001" />
+        </div>
+        <div class="form-group">
+          <label for="custLoginPass">Password</label>
+          <input id="custLoginPass" type="password" required placeholder="Enter password" />
+        </div>
+        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+          <button type="submit" class="btn-primary">Login</button>
+          <button type="button" class="btn-secondary" onclick="showView('register')">Create Account</button>
+          <button type="button" class="btn-secondary" onclick="showView('home')">Cancel</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- 4. EMPLOYEE LOGIN -->
+    <section id="view-employee-login" class="card hidden" style="max-width: 480px; margin: 0 auto 20px;">
+      <h2>Employee Login</h2>
+      <p style="font-size: 0.82rem; color: var(--muted); margin-bottom: 12px;">
+        Default credentials: ID <code>admin</code> / Password <code>admin123</code>
+      </p>
+      <form onsubmit="handleEmployeeLogin(event)">
+        <div class="form-group">
+          <label for="empLoginId">Employee ID</label>
+          <input id="empLoginId" type="text" required placeholder="admin" />
+        </div>
+        <div class="form-group">
+          <label for="empLoginPass">Password</label>
+          <input id="empLoginPass" type="password" required placeholder="Enter password" />
+        </div>
+        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+          <button type="submit" class="btn-primary">Login</button>
+          <button type="button" class="btn-secondary" onclick="showView('home')">Cancel</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- 5. NEW CUSTOMER REGISTRATION -->
+    <section id="view-register" class="card hidden" style="max-width: 640px; margin: 0 auto 20px;">
+      <h2>New Customer Registration</h2>
+      <form onsubmit="handleCreateAccount(event, 'register')">
+        <div class="grid-2">
+          <div class="form-group">
+            <label for="regAccNo">Account Number *</label>
+            <input id="regAccNo" type="text" required placeholder="Unique account number" />
+          </div>
+          <div class="form-group">
+            <label for="regName">Full Name *</label>
+            <input id="regName" type="text" required placeholder="Enter full name" />
+          </div>
+          <div class="form-group">
+            <label for="regDob">Date of Birth (mm/dd/yyyy) *</label>
+            <input id="regDob" type="text" required placeholder="05/15/2005" />
+          </div>
+          <div class="form-group">
+            <label for="regAge">Age *</label>
+            <input id="regAge" type="number" min="1" max="120" required placeholder="18" />
+          </div>
+          <div class="form-group">
+            <label for="regPhone">Phone Number *</label>
+            <input id="regPhone" type="text" required placeholder="10-digit phone number" />
+          </div>
+          <div class="form-group">
+            <label for="regType">Account Type *</label>
+            <select id="regType">
+              <option value="Saving">Saving</option>
+              <option value="Current">Current</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="regDeposit">Initial Deposit (Rs)</label>
+            <input id="regDeposit" type="number" min="0" step="0.01" value="0" />
+          </div>
+          <div class="form-group">
+            <label for="regPass">Account Password *</label>
+            <input id="regPass" type="password" required placeholder="Set password" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="regAddress">Address *</label>
+          <input id="regAddress" type="text" required placeholder="Street, City, State" />
+        </div>
+        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+          <button type="submit" class="btn-success">Create Account</button>
+          <button type="button" class="btn-secondary" onclick="showView('home')">Back to Main Menu</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- 6. DASHBOARD -->
+    <section id="view-dashboard" class="workspace hidden">
+      <aside class="sidebar" id="sidebarMenu"></aside>
+
+      <main>
+        <div class="grid-3" style="margin-bottom: 18px;">
+          <div class="stat-box">
+            <div class="label">Total Accounts</div>
+            <div class="value" id="statAccounts">0</div>
+          </div>
+          <div class="stat-box">
+            <div class="label">Recent Transactions (Stack)</div>
+            <div class="value" id="statTx">0</div>
+          </div>
+          <div class="stat-box">
+            <div class="label">Service Queue (FIFO)</div>
+            <div class="value" id="statQueue">0</div>
+          </div>
+        </div>
+
+        <div id="tab-create" class="card tab-panel hidden">
+          <h2>Create Customer Account</h2>
+          <form onsubmit="handleCreateAccount(event, 'dashboard')">
+            <div class="grid-2">
+              <div class="form-group">
+                <label for="dashAccNo">Account Number *</label>
+                <input id="dashAccNo" type="text" required />
+              </div>
+              <div class="form-group">
+                <label for="dashName">Full Name *</label>
+                <input id="dashName" type="text" required />
+              </div>
+              <div class="form-group">
+                <label for="dashDob">Date of Birth (mm/dd/yyyy) *</label>
+                <input id="dashDob" type="text" required />
+              </div>
+              <div class="form-group">
+                <label for="dashAge">Age *</label>
+                <input id="dashAge" type="number" min="1" max="120" required />
+              </div>
+              <div class="form-group">
+                <label for="dashPhone">Phone Number *</label>
+                <input id="dashPhone" type="text" required />
+              </div>
+              <div class="form-group">
+                <label for="dashType">Account Type *</label>
+                <select id="dashType">
+                  <option value="Saving">Saving</option>
+                  <option value="Current">Current</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="dashDeposit">Initial Deposit (Rs)</label>
+                <input id="dashDeposit" type="number" min="0" step="0.01" value="0" />
+              </div>
+              <div class="form-group">
+                <label for="dashPass">Account Password *</label>
+                <input id="dashPass" type="password" required />
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="dashAddress">Address *</label>
+              <input id="dashAddress" type="text" required />
+            </div>
+            <button type="submit" class="btn-success">Save Account</button>
+          </form>
+        </div>
+
+        <div id="tab-search" class="card tab-panel hidden">
+          <h2>Search Account</h2>
+          <div class="grid-2">
+            <div class="form-group">
+              <label for="searchMode">Search By</label>
+              <select id="searchMode">
+                <option value="acc">Account Number</option>
+                <option value="name">Holder Name (Partial Match)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="searchQuery">Search Value</label>
+              <input id="searchQuery" type="text" placeholder="Enter account no. or name" />
+            </div>
+          </div>
+          <button type="button" class="btn-primary" onclick="runAccountSearch()">Search</button>
+          <div id="searchResults" style="margin-top: 14px;"></div>
+        </div>
+
+        <div id="tab-tx" class="card tab-panel hidden">
+          <h2>Deposit &amp; Withdraw</h2>
+          <form onsubmit="handleDepositWithdraw(event)">
+            <div class="grid-2">
+              <div class="form-group">
+                <label for="txAccNo">Account Number</label>
+                <input id="txAccNo" type="text" required />
+              </div>
+              <div class="form-group">
+                <label for="txAction">Transaction Type</label>
+                <select id="txAction">
+                  <option value="deposit">Deposit</option>
+                  <option value="withdraw">Withdraw</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="txAmount">Amount (Rs)</label>
+              <input id="txAmount" type="number" min="0.01" step="0.01" required />
+            </div>
+            <button type="submit" class="btn-primary">Execute Transaction</button>
+          </form>
+        </div>
+
+        <div id="tab-modify" class="card tab-panel hidden">
+          <h2>Modify Account Details</h2>
+          <div style="display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap;">
+            <input id="modLookupAcc" type="text" placeholder="Enter Account Number" style="max-width: 280px;" />
+            <button type="button" class="btn-secondary" onclick="loadAccountForModify()">Load Account</button>
+          </div>
+          <form id="modifyForm" class="hidden" onsubmit="handleModifyAccount(event)">
+            <div class="grid-2">
+              <div class="form-group">
+                <label for="modAccNo">Account Number</label>
+                <input id="modAccNo" type="text" disabled />
+              </div>
+              <div class="form-group">
+                <label for="modName">Name</label>
+                <input id="modName" type="text" required />
+              </div>
+              <div class="form-group">
+                <label for="modDob">Date of Birth (mm/dd/yyyy)</label>
+                <input id="modDob" type="text" required />
+              </div>
+              <div class="form-group">
+                <label for="modAge">Age</label>
+                <input id="modAge" type="number" min="1" max="120" required />
+              </div>
+              <div class="form-group">
+                <label for="modPhone">Phone Number</label>
+                <input id="modPhone" type="text" required />
+              </div>
+              <div class="form-group">
+                <label for="modBalance">Current Balance (Rs)</label>
+                <input id="modBalance" type="text" disabled />
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="modAddress">Address</label>
+              <input id="modAddress" type="text" required />
+            </div>
+            <button type="submit" class="btn-success">Update Account</button>
+          </form>
+        </div>
+
+        <div id="tab-transfer" class="card tab-panel hidden">
+          <h2>Fund Transfer</h2>
+          <form onsubmit="handleTransfer(event)">
+            <div class="grid-2">
+              <div class="form-group">
+                <label for="fromAcc">Sender Account Number</label>
+                <input id="fromAcc" type="text" required />
+              </div>
+              <div class="form-group">
+                <label for="toAcc">Recipient Account Number</label>
+                <input id="toAcc" type="text" required />
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="transferAmt">Amount to Transfer (Rs)</label>
+              <input id="transferAmt" type="number" min="0.01" step="0.01" required />
+            </div>
+            <button type="submit" class="btn-primary">Transfer Funds</button>
+          </form>
+        </div>
+
+        <div id="tab-history" class="card tab-panel hidden">
+          <h2>Transaction History (Newest First)</h2>
+          <div id="historyList"></div>
+        </div>
+
+        <div id="tab-service-req" class="card tab-panel hidden">
+          <h2>Request Customer Service</h2>
+          <form onsubmit="handleServiceRequest(event)">
+            <div class="grid-2">
+              <div class="form-group">
+                <label for="srvAccNo">Account Number</label>
+                <input id="srvAccNo" type="text" required />
+              </div>
+              <div class="form-group">
+                <label for="srvType">Service Type</label>
+                <select id="srvType">
+                  <option value="Technical Issue">Technical Issue</option>
+                  <option value="Account Query">Account Query</option>
+                  <option value="Loan Information">Loan Information</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="srvDesc">Describe Your Request</label>
+              <textarea id="srvDesc" rows="3" required placeholder="Enter request details..."></textarea>
+            </div>
+            <button type="submit" class="btn-primary">Submit to Service Queue</button>
+          </form>
+        </div>
+
+        <div id="tab-all-accounts" class="card tab-panel hidden">
+          <h2>All Account Holders (Sorted by Account No.)</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Account No.</th>
+                  <th>Name</th>
+                  <th>Type</th>
+                  <th>Phone</th>
+                  <th>Balance</th>
+                </tr>
+              </thead>
+              <tbody id="allAccountsBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="tab-queue" class="card tab-panel hidden">
+          <h2>Service Queue Management (FIFO)</h2>
+          <div style="display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap;">
+            <button type="button" class="btn-success" onclick="processNextQueueItem()">Process Next Request</button>
+          </div>
+          <div id="queueList"></div>
+        </div>
+
+        <div id="tab-add-emp" class="card tab-panel hidden">
+          <h2>Add Employee Account</h2>
+          <form onsubmit="handleAddEmployee(event)" style="max-width: 440px;">
+            <div class="form-group">
+              <label for="newEmpId">Employee ID</label>
+              <input id="newEmpId" type="text" required />
+            </div>
+            <div class="form-group">
+              <label for="newEmpPass">Password</label>
+              <input id="newEmpPass" type="password" required />
+            </div>
+            <button type="submit" class="btn-success">Create Employee Login</button>
+          </form>
+        </div>
+      </main>
+    </section>
+  </div>
+
+  <script>
+    const API_BASE = "";
+
+    let state = {
+      accounts: {},
+      recentTransactions: [],
+      serviceQueue: []
+    };
+    let session = null;
+    let alertTimer = null;
+
+    function safeNumber(val, fallback = 0) {
+      const n = parseFloat(val);
+      return Number.isFinite(n) ? n : fallback;
+    }
+
+    async function apiRequest(path, method = "GET", payload = null) {
+      const opts = {
+        method,
+        headers: { "Content-Type": "application/json" }
+      };
+      if (payload !== null) {
+        opts.body = JSON.stringify(payload);
+      }
+      const res = await fetch(`${API_BASE}${path}`, opts);
+      let data = {};
+      try {
+        data = await res.json();
+      } catch {
+        data = {};
+      }
+      if (!res.ok) {
+        throw new Error(data.message || `Request failed (${res.status})`);
+      }
+      return data;
+    }
+
+    async function syncFromServer() {
+      try {
+        const data = await apiRequest("/api/state", "GET");
+        const nextAccounts = {};
+        (data.accounts || []).forEach((acc) => {
+          nextAccounts[acc.account_number] = acc;
+        });
+        state.accounts = nextAccounts;
+        state.recentTransactions = Array.isArray(data.recentTransactions) ? data.recentTransactions : [];
+        state.serviceQueue = Array.isArray(data.serviceQueue) ? data.serviceQueue : [];
+        updateStats();
+
+        const activeTab = document.querySelector("#sidebarMenu .nav-btn.active")?.dataset.tab;
+        if (activeTab === "all-accounts") renderAllAccounts();
+        if (activeTab === "history") renderHistory();
+        if (activeTab === "queue") renderQueue();
+      } catch (err) {
+        showAlert(`Server sync issue: ${err.message}`, "error");
+      }
+    }
+
+    function showAlert(message, type = "info") {
+      const box = document.getElementById("alertBox");
+      box.textContent = message;
+      box.className = `alert show ${type}`;
+      clearTimeout(alertTimer);
+      alertTimer = setTimeout(() => {
+        box.className = "alert";
+      }, 4000);
+    }
+
+    function showView(viewName) {
+      const views = [
+        "home",
+        "instructions",
+        "customer-login",
+        "employee-login",
+        "register",
+        "dashboard"
+      ];
+      views.forEach((v) => {
+        document.getElementById(`view-${v}`).classList.toggle("hidden", v !== viewName);
+      });
+      updateHeader();
+    }
+
+    function updateHeader() {
+      const badge = document.getElementById("sessionBadge");
+      const logoutBtn = document.getElementById("logoutBtn");
+      if (session) {
+        badge.textContent = `${session.role.toUpperCase()}: ${session.id}`;
+        logoutBtn.classList.remove("hidden");
+      } else {
+        badge.textContent = "Guest Mode";
+        logoutBtn.classList.add("hidden");
+      }
+      updateStats();
+    }
+
+    function updateStats() {
+      document.getElementById("statAccounts").textContent = String(Object.keys(state.accounts).length);
+      document.getElementById("statTx").textContent = String(state.recentTransactions.length);
+      document.getElementById("statQueue").textContent = String(state.serviceQueue.length);
+    }
+
+    function logout() {
+      session = null;
+      showAlert("Logged out successfully.", "info");
+      showView("home");
+    }
+
+    async function openDashboard(role, id, defaultTab) {
+      session = { role, id };
+      const sidebar = document.getElementById("sidebarMenu");
+      sidebar.innerHTML = "";
+
+      const customerTabs = [
+        { id: "create", label: "Create New Account" },
+        { id: "search", label: "Search Account" },
+        { id: "tx", label: "Deposit / Withdraw" },
+        { id: "modify", label: "Modify Account" },
+        { id: "transfer", label: "Fund Transfer" },
+        { id: "history", label: "Transaction History" },
+        { id: "service-req", label: "Request Customer Service" }
+      ];
+
+      const employeeTabs = [
+        { id: "create", label: "Create Customer Account" },
+        { id: "search", label: "Search Customer Account" },
+        { id: "modify", label: "Modify Account" },
+        { id: "all-accounts", label: "View All Accounts" },
+        { id: "queue", label: "Process Service Requests" },
+        { id: "add-emp", label: "Add Employee Account" }
+      ];
+
+      const tabs = role === "employee" ? employeeTabs : customerTabs;
+      const startTab = defaultTab || tabs[0].id;
+
+      tabs.forEach((t) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "nav-btn";
+        btn.dataset.tab = t.id;
+        btn.textContent = t.label;
+        btn.onclick = () => switchTab(t.id);
+        sidebar.appendChild(btn);
+      });
+
+      const logoutNav = document.createElement("button");
+      logoutNav.type = "button";
+      logoutNav.className = "nav-btn";
+      logoutNav.style.color = "#fca5a5";
+      logoutNav.textContent = "Log Out";
+      logoutNav.onclick = logout;
+      sidebar.appendChild(logoutNav);
+
+      showView("dashboard");
+      await syncFromServer();
+      switchTab(startTab);
+    }
+
+    function switchTab(tabId) {
+      document.querySelectorAll("#sidebarMenu .nav-btn").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.tab === tabId);
+      });
+      document.querySelectorAll(".tab-panel").forEach((panel) => {
+        panel.classList.toggle("hidden", panel.id !== `tab-${tabId}`);
+      });
+
+      if (tabId === "all-accounts") renderAllAccounts();
+      if (tabId === "history") renderHistory();
+      if (tabId === "queue") renderQueue();
+      if (session && session.role === "customer") {
+        if (tabId === "tx") document.getElementById("txAccNo").value = session.id;
+        if (tabId === "transfer") document.getElementById("fromAcc").value = session.id;
+        if (tabId === "service-req") document.getElementById("srvAccNo").value = session.id;
+      }
+    }
+
+    async function handleCustomerLogin(e) {
+      e.preventDefault();
+      const acc = document.getElementById("custLoginAcc").value.trim();
+      const pass = document.getElementById("custLoginPass").value;
+      try {
+        const res = await apiRequest("/api/login/customer", "POST", {
+          account_number: acc,
+          password: pass
+        });
+        e.target.reset();
+        showAlert(res.message || `Welcome back, Account #${acc}!`, "success");
+        await openDashboard("customer", acc);
+      } catch (err) {
+        showAlert(err.message, "error");
+      }
+    }
+
+    async function handleEmployeeLogin(e) {
+      e.preventDefault();
+      const empId = document.getElementById("empLoginId").value.trim();
+      const pass = document.getElementById("empLoginPass").value;
+      try {
+        const res = await apiRequest("/api/login/employee", "POST", {
+          emp_id: empId,
+          password: pass
+        });
+        e.target.reset();
+        showAlert(res.message || `Welcome, ${empId}.`, "success");
+        await openDashboard("employee", empId);
+      } catch (err) {
+        showAlert(err.message, "error");
+      }
+    }
+
+    async function handleCreateAccount(e, source) {
+      e.preventDefault();
+      const prefix = source === "register" ? "reg" : "dash";
+      const accNo = document.getElementById(`${prefix}AccNo`).value.trim();
+      const payload = {
+        account_number: accNo,
+        name: document.getElementById(`${prefix}Name`).value.trim(),
+        dob: document.getElementById(`${prefix}Dob`).value.trim(),
+        age: document.getElementById(`${prefix}Age`).value.trim(),
+        phone: document.getElementById(`${prefix}Phone`).value.trim(),
+        acc_type: document.getElementById(`${prefix}Type`).value,
+        balance: Math.max(0, safeNumber(document.getElementById(`${prefix}Deposit`).value, 0)),
+        password: document.getElementById(`${prefix}Pass`).value,
+        address: document.getElementById(`${prefix}Address`).value.trim()
+      };
+
+      try {
+        const res = await apiRequest("/api/accounts", "POST", payload);
+        e.target.reset();
+        showAlert(res.message || `Account #${accNo} created successfully!`, "success");
+        await syncFromServer();
+        if (source === "register") {
+          await openDashboard("customer", accNo);
+        }
+      } catch (err) {
+        showAlert(err.message, "error");
+      }
+    }
+
+    function runAccountSearch() {
+      const mode = document.getElementById("searchMode").value;
+      const q = document.getElementById("searchQuery").value.trim().toLowerCase();
+      const container = document.getElementById("searchResults");
+      container.innerHTML = "";
+
+      if (!q) {
+        showAlert("Please enter a search value.", "error");
+        return;
+      }
+
+      const list = Object.values(state.accounts);
+      const matches =
+        mode === "acc"
+          ? list.filter((a) => String(a.account_number).toLowerCase() === q)
+          : list.filter((a) => String(a.name).toLowerCase().includes(q));
+
+      if (matches.length === 0) {
+        container.innerHTML = `<p style="color: var(--danger);">No matching accounts found.</p>`;
+        return;
+      }
+
+      matches.forEach((acc) => {
+        const div = document.createElement("div");
+        div.className = "detail-grid";
+        div.innerHTML = `
+          <div class="detail-item"><strong>Account No.</strong>${escapeHtml(acc.account_number)}</div>
+          <div class="detail-item"><strong>Name</strong>${escapeHtml(acc.name)}</div>
+          <div class="detail-item"><strong>Type</strong>${escapeHtml(acc.acc_type)}</div>
+          <div class="detail-item"><strong>Balance</strong>Rs ${safeNumber(acc.balance, 0).toFixed(2)}</div>
+          <div class="detail-item"><strong>DOB / Age</strong>${escapeHtml(acc.dob)} (${escapeHtml(acc.age)})</div>
+          <div class="detail-item"><strong>Phone</strong>${escapeHtml(acc.phone)}</div>
+          <div class="detail-item" style="grid-column: 1 / -1;"><strong>Address</strong>${escapeHtml(acc.address)}</div>
+        `;
+        container.appendChild(div);
+      });
+    }
+
+    async function handleDepositWithdraw(e) {
+      e.preventDefault();
+      const accNo = document.getElementById("txAccNo").value.trim();
+      const action = document.getElementById("txAction").value;
+      const amount = safeNumber(document.getElementById("txAmount").value, NaN);
+
+      if (!Number.isFinite(amount) || amount <= 0) {
+        showAlert("Enter a valid positive amount.", "error");
+        return;
+      }
+
+      try {
+        const res = await apiRequest("/api/transactions/deposit-withdraw", "POST", {
+          account_number: accNo,
+          action,
+          amount
+        });
+        document.getElementById("txAmount").value = "";
+        await syncFromServer();
+        const balText = res.balance !== undefined ? ` New Balance: Rs ${safeNumber(res.balance, 0).toFixed(2)}` : "";
+        showAlert((res.message || "Transaction successful!") + balText, "success");
+      } catch (err) {
+        showAlert(err.message, "error");
+      }
+    }
+
+    function loadAccountForModify() {
+      const accNo = document.getElementById("modLookupAcc").value.trim();
+      const acc = state.accounts[accNo];
+      const form = document.getElementById("modifyForm");
+      if (!acc) {
+        form.classList.add("hidden");
+        showAlert("Account doesn't exist in loaded records!", "error");
+        return;
+      }
+      document.getElementById("modAccNo").value = acc.account_number;
+      document.getElementById("modName").value = acc.name;
+      document.getElementById("modDob").value = acc.dob;
+      document.getElementById("modAge").value = acc.age;
+      document.getElementById("modPhone").value = acc.phone;
+      document.getElementById("modBalance").value = `Rs ${safeNumber(acc.balance, 0).toFixed(2)}`;
+      document.getElementById("modAddress").value = acc.address;
+      form.classList.remove("hidden");
+    }
+
+    async function handleModifyAccount(e) {
+      e.preventDefault();
+      const accNo = document.getElementById("modAccNo").value;
+      const payload = {
+        account_number: accNo,
+        name: document.getElementById("modName").value.trim(),
+        dob: document.getElementById("modDob").value.trim(),
+        age: document.getElementById("modAge").value.trim(),
+        phone: document.getElementById("modPhone").value.trim(),
+        address: document.getElementById("modAddress").value.trim()
+      };
+      try {
+        const res = await apiRequest("/api/accounts/update", "POST", payload);
+        await syncFromServer();
+        showAlert(res.message || `Account #${accNo} updated successfully!`, "success");
+      } catch (err) {
+        showAlert(err.message, "error");
+      }
+    }
+
+    async function handleTransfer(e) {
+      e.preventDefault();
+      const fromId = document.getElementById("fromAcc").value.trim();
+      const toId = document.getElementById("toAcc").value.trim();
+      const amount = safeNumber(document.getElementById("transferAmt").value, NaN);
+
+      if (!Number.isFinite(amount) || amount <= 0) {
+        showAlert("Enter a valid positive amount.", "error");
+        return;
+      }
+
+      try {
+        const res = await apiRequest("/api/transactions/transfer", "POST", {
+          from_acc: fromId,
+          to_acc: toId,
+          amount
+        });
+        document.getElementById("transferAmt").value = "";
+        await syncFromServer();
+        const balText = res.balance !== undefined ? ` New Balance: Rs ${safeNumber(res.balance, 0).toFixed(2)}` : "";
+        showAlert((res.message || "Transfer successful!") + balText, "success");
+      } catch (err) {
+        showAlert(err.message, "error");
+      }
+    }
+
+    function renderHistory() {
+      const wrap = document.getElementById("historyList");
+      wrap.innerHTML = "";
+      if (state.recentTransactions.length === 0) {
+        wrap.innerHTML = `<p style="color: var(--muted);">No transactions have been recorded yet.</p>`;
+        return;
+      }
+      state.recentTransactions.slice(0, 10).forEach((item) => {
+        const div = document.createElement("div");
+        div.className = "list-item";
+        div.textContent = item;
+        wrap.appendChild(div);
+      });
+    }
+
+    async function handleServiceRequest(e) {
+      e.preventDefault();
+      const payload = {
+        account_number: document.getElementById("srvAccNo").value.trim(),
+        service_type: document.getElementById("srvType").value,
+        description: document.getElementById("srvDesc").value.trim()
+      };
+      try {
+        const res = await apiRequest("/api/service-queue", "POST", payload);
+        document.getElementById("srvDesc").value = "";
+        await syncFromServer();
+        showAlert(res.message || "Service request queued!", "success");
+      } catch (err) {
+        showAlert(err.message, "error");
+      }
+    }
+
+    function renderAllAccounts() {
+      const tbody = document.getElementById("allAccountsBody");
+      tbody.innerHTML = "";
+      const sorted = Object.values(state.accounts).sort((a, b) =>
+        String(a.account_number).localeCompare(String(b.account_number))
+      );
+      if (sorted.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" style="color: var(--muted);">No accounts available.</td></tr>`;
+        return;
+      }
+      sorted.forEach((acc) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${escapeHtml(acc.account_number)}</td>
+          <td>${escapeHtml(acc.name)}</td>
+          <td>${escapeHtml(acc.acc_type)}</td>
+          <td>${escapeHtml(acc.phone)}</td>
+          <td>Rs ${safeNumber(acc.balance, 0).toFixed(2)}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function renderQueue() {
+      const wrap = document.getElementById("queueList");
+      wrap.innerHTML = "";
+      if (state.serviceQueue.length === 0) {
+        wrap.innerHTML = `<p style="color: var(--muted);">No pending service requests.</p>`;
+        return;
+      }
+      state.serviceQueue.forEach((req, idx) => {
+        const div = document.createElement("div");
+        div.className = "list-item";
+        div.innerHTML = `<strong>${idx === 0 ? "Next in Queue • #" : "#"}${idx + 1}:</strong> ${escapeHtml(req)}`;
+        wrap.appendChild(div);
+      });
+    }
+
+    async function processNextQueueItem() {
+      try {
+        const res = await apiRequest("/api/service-queue/process", "POST", {});
+        await syncFromServer();
+        showAlert(res.message || "Processed request.", "success");
+      } catch (err) {
+        showAlert(err.message, "error");
+      }
+    }
+
+    async function handleAddEmployee(e) {
+      e.preventDefault();
+      const empId = document.getElementById("newEmpId").value.trim();
+      const pass = document.getElementById("newEmpPass").value;
+      try {
+        const res = await apiRequest("/api/employees", "POST", {
+          emp_id: empId,
+          password: pass
+        });
+        e.target.reset();
+        showAlert(res.message || `Employee account '${empId}' created!`, "success");
+      } catch (err) {
+        showAlert(err.message, "error");
+      }
+    }
+
+    function exportBankCSV() {
+      const sorted = Object.values(state.accounts).sort((a, b) =>
+        String(a.account_number).localeCompare(String(b.account_number))
+      );
+      const lines = sorted.map((a) =>
+        [
+          a.account_number,
+          a.name,
+          a.dob,
+          a.age,
+          a.address,
+          a.phone,
+          safeNumber(a.balance, 0).toFixed(2),
+          a.acc_type,
+          a.creation_date
+        ]
+          .map((v) => String(v ?? "").replace(/,/g, " "))
+          .join(",")
+      );
+      const blob = new Blob([lines.join("\n") + (lines.length ? "\n" : "")], {
+        type: "text/csv;charset=utf-8;"
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "Bank_Record.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+      showAlert("Exported Bank_Record.csv", "success");
+    }
+
+    async function importBankCSV(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const text = await file.text();
+      const rows = text.split(/\r?\n/).filter((r) => r.trim().length > 0);
+      let imported = 0;
+
+      for (const line of rows) {
+        const cols = line.split(",");
+        if (cols.length >= 9) {
+          const accNo = cols[0].trim();
+          if (!accNo) continue;
+          try {
+            await apiRequest("/api/accounts", "POST", {
+              account_number: accNo,
+              name: cols[1].trim() || `Customer ${accNo}`,
+              dob: cols[2].trim() || "01/01/2000",
+              age: cols[3].trim() || "20",
+              address: cols[4].trim() || "Not Specified",
+              phone: cols[5].trim() || "0000000000",
+              balance: Math.max(0, safeNumber(cols[6].trim(), 0)),
+              acc_type: cols[7].trim() || "Saving",
+              password: "changeme123"
+            });
+            imported++;
+          } catch {
+            // Skip duplicate accounts already on server
+          }
+        }
+      }
+      await syncFromServer();
+      showAlert(`Imported ${imported} new account record(s) from CSV.`, "success");
+      event.target.value = "";
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    updateHeader();
+    syncFromServer();
+  </script>
+</body>
+</html>
